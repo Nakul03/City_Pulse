@@ -6,8 +6,13 @@ import jwt from "jsonwebtoken";
 import cors from "cors";
 
 const app = express();
-app.use(express.json());
-app.use(cors());
+app.use(express.json({ limit: '50mb' })); // Increased limit for photo uploads
+app.use(cors({
+  origin: ['http://localhost:3000', 'http://127.0.0.1:3000'],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 
 const PORT = 5000;
 const JWT_SECRET = "supersecretkey"; 
@@ -18,6 +23,14 @@ const userSchema = new mongoose.Schema({
   passwordHash: String,
   role: { type: String, enum: ["citizen", "officer"], default: "citizen" },
   createdAt: { type: Date, default: Date.now },
+});
+
+// Photo schema for storing image data
+const photoSchema = new mongoose.Schema({
+  name: String,
+  type: String,
+  data: String, // Base64 encoded image data
+  uploadedAt: { type: Date, default: Date.now }
 });
 
 const reportSchema = new mongoose.Schema({
@@ -32,6 +45,7 @@ const reportSchema = new mongoose.Schema({
   warnings: { type: Number, default: 0 },
   lastWarningAt: { type: Date },
   isOverdue: { type: Boolean, default: false },
+  photos: [photoSchema], // Array of photos
 });
 
 reportSchema.pre("save", function(next) {
@@ -119,24 +133,56 @@ app.post("/auth/login", async (req, res) => {
   res.json({ token, role: user.role });
 });
 
+// Test endpoint to verify server is running
+app.get("/test", (req, res) => {
+  res.json({ message: "Backend server is running!", timestamp: new Date().toISOString() });
+});
+
 // Citizen: create report
 app.post("/reports", auth(["citizen"]), async (req, res) => {
-  const { type, description, lat, lng } = req.body;
-  const newReport = await Report.create({
-    citizenId: req.user.userId,
-    type,
-    description,
-    lat,
-    lng,
-  });
+  const { type, description, lat, lng, photos } = req.body;
   
-  // Populate citizen info and add virtual fields
-  const populatedReport = await Report.findById(newReport._id).populate("citizenId", "username");
-  const reportWithVirtuals = populatedReport.toObject();
-  reportWithVirtuals.hoursSinceCreation = populatedReport.hoursSinceCreation;
-  reportWithVirtuals.hoursUntilOverdue = populatedReport.hoursUntilOverdue;
-  
-  res.json(reportWithVirtuals);
+  try {
+    // Validate photos if provided
+    if (photos && Array.isArray(photos)) {
+      if (photos.length > 5) {
+        return res.status(400).json({ msg: "Maximum 5 photos allowed" });
+      }
+      
+      // Validate each photo
+      for (const photo of photos) {
+        if (!photo.name || !photo.type || !photo.data) {
+          return res.status(400).json({ msg: "Invalid photo data" });
+        }
+        
+        // Check file size (base64 data)
+        const sizeInBytes = Math.ceil((photo.data.length * 3) / 4);
+        if (sizeInBytes > 5 * 1024 * 1024) { // 5MB limit
+          return res.status(400).json({ msg: "Photo size exceeds 5MB limit" });
+        }
+      }
+    }
+
+    const newReport = await Report.create({
+      citizenId: req.user.userId,
+      type,
+      description,
+      lat,
+      lng,
+      photos: photos || []
+    });
+    
+    // Populate citizen info and add virtual fields
+    const populatedReport = await Report.findById(newReport._id).populate("citizenId", "username");
+    const reportWithVirtuals = populatedReport.toObject();
+    reportWithVirtuals.hoursSinceCreation = populatedReport.hoursSinceCreation;
+    reportWithVirtuals.hoursUntilOverdue = populatedReport.hoursUntilOverdue;
+    
+    res.json(reportWithVirtuals);
+  } catch (err) {
+    console.error('Error creating report:', err);
+    res.status(500).json({ msg: "Error creating report: " + err.message });
+  }
 });
 
 app.get("/reports/mine", auth(["citizen"]), async (req, res) => {

@@ -4,6 +4,7 @@ import GoogleMap from "./GoogleMap";
 
 export default function CreateReport({ token, onReportCreated }) {
   const [form, setForm] = useState({ type: "", description: "", lat: "", lng: "" });
+  const [photos, setPhotos] = useState([]);
   const [msg, setMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
@@ -23,6 +24,44 @@ export default function CreateReport({ token, onReportCreated }) {
     }));
   };
 
+  const handlePhotoUpload = (e) => {
+    const files = Array.from(e.target.files);
+    const validFiles = files.filter(file => {
+      const isValidType = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type);
+      const isValidSize = file.size <= 5 * 1024 * 1024; // 5MB limit
+      return isValidType && isValidSize;
+    });
+
+    if (validFiles.length !== files.length) {
+      setMsg("❌ Some files were rejected. Only JPEG, PNG, WebP images under 5MB are allowed.");
+      setTimeout(() => setMsg(""), 5000);
+    }
+
+    if (photos.length + validFiles.length > 5) {
+      setMsg("❌ Maximum 5 photos allowed. Please remove some photos first.");
+      setTimeout(() => setMsg(""), 5000);
+      return;
+    }
+
+    const newPhotos = validFiles.map(file => ({
+      file,
+      id: Date.now() + Math.random(),
+      preview: URL.createObjectURL(file)
+    }));
+
+    setPhotos(prev => [...prev, ...newPhotos]);
+  };
+
+  const removePhoto = (id) => {
+    setPhotos(prev => {
+      const photoToRemove = prev.find(p => p.id === id);
+      if (photoToRemove) {
+        URL.revokeObjectURL(photoToRemove.preview);
+      }
+      return prev.filter(p => p.id !== id);
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.type || !form.description) {
@@ -34,19 +73,38 @@ export default function CreateReport({ token, onReportCreated }) {
     setMsg(""); // Clear previous messages
     
     try {
+      // Convert photos to base64
+      const photoData = await Promise.all(
+        photos.map(async (photo) => {
+          return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              resolve({
+                name: photo.file.name,
+                type: photo.file.type,
+                data: reader.result.split(',')[1] // Remove data:image/jpeg;base64, prefix
+              });
+            };
+            reader.readAsDataURL(photo.file);
+          });
+        })
+      );
+
       const payload = {
         type: form.type,
         description: form.description,
         lat: form.lat ? Number(form.lat) : undefined,
         lng: form.lng ? Number(form.lng) : undefined,
+        photos: photoData
       };
       
-      console.log('Submitting report with payload:', payload);
+      console.log('Submitting report with payload:', { ...payload, photos: `${photoData.length} photos` });
       const res = await createReport(payload, token);
       console.log('Report created successfully:', res.data);
       
       setMsg("✅ Report created successfully! ID: " + res.data._id);
       setForm({ type: "", description: "", lat: "", lng: "" });
+      setPhotos([]);
       setShowMap(false);
       
       // Notify parent component to refresh reports
@@ -61,7 +119,13 @@ export default function CreateReport({ token, onReportCreated }) {
       
     } catch (err) {
       console.error('Error creating report:', err);
-      setMsg("❌ " + (err.response?.data?.msg || "Error creating report. Please try again."));
+      if (err.code === 'ECONNABORTED' || err.message.includes('timeout')) {
+        setMsg("❌ Request timed out. Please check your connection and try again.");
+      } else if (err.message.includes('Network Error') || !err.response) {
+        setMsg("❌ Network error. Please ensure the backend server is running on port 5000.");
+      } else {
+        setMsg("❌ " + (err.response?.data?.msg || "Error creating report. Please try again."));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -126,6 +190,78 @@ export default function CreateReport({ token, onReportCreated }) {
               className="input-dark w-full h-24 resize-none"
               required
             />
+          </div>
+        </div>
+
+        {/* Photo Upload Section */}
+        <div className="space-y-4">
+          <div className="flex items-center space-x-3">
+            <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-green-600 rounded-lg flex items-center justify-center">
+              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold text-white">Upload Photos</h3>
+              <p className="text-sm text-gray-400">Add photos to help officers understand the issue better</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Upload Area */}
+            <div className="border-2 border-dashed border-gray-600 rounded-lg p-6 text-center hover:border-gray-500 transition-colors">
+              <input
+                type="file"
+                multiple
+                accept="image/jpeg,image/jpg,image/png,image/webp"
+                onChange={handlePhotoUpload}
+                className="hidden"
+                id="photo-upload"
+                disabled={photos.length >= 5}
+              />
+              <label 
+                htmlFor="photo-upload" 
+                className={`cursor-pointer block ${photos.length >= 5 ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <div className="w-12 h-12 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                  </svg>
+                </div>
+                <p className="text-sm text-gray-300 mb-1">
+                  {photos.length >= 5 ? 'Maximum photos reached' : 'Click to upload photos'}
+                </p>
+                <p className="text-xs text-gray-500">
+                  JPEG, PNG, WebP • Max 5MB each • Up to 5 photos
+                </p>
+              </label>
+            </div>
+
+            {/* Photo Preview */}
+            {photos.length > 0 && (
+              <div className="space-y-3">
+                <h4 className="text-sm font-medium text-gray-300">Uploaded Photos ({photos.length}/5)</h4>
+                <div className="grid grid-cols-2 gap-3">
+                  {photos.map((photo) => (
+                    <div key={photo.id} className="relative group">
+                      <img
+                        src={photo.preview}
+                        alt="Preview"
+                        className="w-full h-24 object-cover rounded-lg border border-gray-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removePhoto(photo.id)}
+                        className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        ×
+                      </button>
+                      <p className="text-xs text-gray-400 mt-1 truncate">{photo.file.name}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -260,6 +396,10 @@ export default function CreateReport({ token, onReportCreated }) {
           <li className="flex items-start space-x-2">
             <span className="text-blue-400 mt-1">•</span>
             <span>Be specific about the location and issue details</span>
+          </li>
+          <li className="flex items-start space-x-2">
+            <span className="text-blue-400 mt-1">•</span>
+            <span>Upload clear photos that show the problem clearly</span>
           </li>
           <li className="flex items-start space-x-2">
             <span className="text-blue-400 mt-1">•</span>

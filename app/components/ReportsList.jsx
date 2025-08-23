@@ -8,6 +8,7 @@ export default function ReportsList({ token, role }) {
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [selectedPhoto, setSelectedPhoto] = useState(null);
 
   const fetchReports = async () => {
     setLoading(true);
@@ -101,6 +102,61 @@ export default function ReportsList({ token, role }) {
     return 'text-gray-400';
   };
 
+  const PhotoGallery = ({ photos }) => {
+    if (!photos || photos.length === 0) return null;
+
+    return (
+      <div className="mt-3">
+        <div className="flex items-center space-x-2 mb-2">
+          <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span className="text-sm text-gray-400">{photos.length} photo{photos.length > 1 ? 's' : ''}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {photos.slice(0, 3).map((photo, index) => (
+            <div key={index} className="relative group">
+              <img
+                src={`data:${photo.type};base64,${photo.data}`}
+                alt={photo.name}
+                className="w-full h-16 object-cover rounded-lg border border-gray-600 cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => setSelectedPhoto({ photo, index })}
+              />
+              {index === 2 && photos.length > 3 && (
+                <div className="absolute inset-0 bg-black/50 rounded-lg flex items-center justify-center">
+                  <span className="text-white text-xs font-medium">+{photos.length - 3}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const PhotoModal = ({ photo, onClose }) => {
+    if (!photo) return null;
+
+    return (
+      <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+        <div className="relative max-w-4xl max-h-full">
+          <button
+            onClick={onClose}
+            className="absolute -top-10 right-0 text-white hover:text-gray-300 text-2xl"
+          >
+            ×
+          </button>
+          <img
+            src={`data:${photo.photo.type};base64,${photo.photo.data}`}
+            alt={photo.photo.name}
+            className="max-w-full max-h-full object-contain rounded-lg"
+          />
+          <p className="text-white text-center mt-2 text-sm">{photo.photo.name}</p>
+        </div>
+      </div>
+    );
+  };
+
   // Citizen View
   if (role !== "officer") {
     return (
@@ -178,8 +234,11 @@ export default function ReportsList({ token, role }) {
                     </div>
                     <p className="text-gray-300 mb-3">{report.description}</p>
                     
+                    {/* Photo Gallery */}
+                    <PhotoGallery photos={report.photos} />
+                    
                     {/* Timer Information */}
-                    <div className="flex items-center space-x-4 text-sm mb-3">
+                    <div className="flex items-center space-x-4 text-sm mb-3 mt-3">
                       <div className={`flex items-center space-x-1 ${getTimeStatusColor(report.hoursUntilOverdue, report.status)}`}>
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -219,6 +278,9 @@ export default function ReportsList({ token, role }) {
             ))}
           </div>
         )}
+
+        {/* Photo Modal */}
+        <PhotoModal photo={selectedPhoto} onClose={() => setSelectedPhoto(null)} />
       </div>
     );
   }
@@ -346,6 +408,22 @@ export default function ReportsList({ token, role }) {
                       </div>
                       <p className="text-sm text-gray-300">{report.description}</p>
                       
+                      {/* Photo Gallery for Officers */}
+                      {report.photos && report.photos.length > 0 && (
+                        <div className="flex items-center space-x-2">
+                          <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          <span className="text-xs text-gray-400">{report.photos.length} photo{report.photos.length > 1 ? 's' : ''}</span>
+                          <button
+                            onClick={() => setSelectedPhoto({ photo: report.photos[0], index: 0 })}
+                            className="text-xs text-blue-400 hover:text-blue-300"
+                          >
+                            View
+                          </button>
+                        </div>
+                      )}
+                      
                       {/* Timer Information */}
                       <div className={`text-xs ${getTimeStatusColor(report.hoursUntilOverdue, report.status)}`}>
                         <div className="flex items-center space-x-1">
@@ -394,6 +472,9 @@ export default function ReportsList({ token, role }) {
           ))}
         </div>
       )}
+
+      {/* Photo Modal */}
+      <PhotoModal photo={selectedPhoto} onClose={() => setSelectedPhoto(null)} />
     </div>
   );
 }
