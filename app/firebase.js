@@ -7,7 +7,7 @@ import { getAnalytics } from "firebase/analytics";
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-  apiKey: "AIzaSyDseIOaysmhMDjUeTfLGrcXZxiyfqE5gII",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: "citypulse-104be.firebaseapp.com",
   projectId: "citypulse-104be",
   storageBucket: "citypulse-104be.firebasestorage.app",

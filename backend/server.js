@@ -15,8 +15,16 @@ app.use(cors({
 }));
 
 const PORT = 5000;
-const JWT_SECRET = "supersecretkey"; 
-const MONGO_URI = "mongodb+srv://nakulpise831:nakul1381@cluster0.h4om8.mongodb.net/City_Pulse"; 
+try {
+  process.loadEnvFile(); // reads backend/.env (Node 20.12+)
+} catch {
+  // no .env file: use the variables set by the host
+}
+
+const { JWT_SECRET, MONGO_URI } = process.env;
+if (!JWT_SECRET || !MONGO_URI) {
+  throw new Error("Set JWT_SECRET and MONGO_URI in backend/.env");
+}
 
 const userSchema = new mongoose.Schema({
   username: { type: String, unique: true },
