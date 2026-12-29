@@ -1,7 +1,7 @@
 // Google Maps Configuration
 export const GOOGLE_MAPS_CONFIG = {
   // Replace with your actual Google Maps API key
-  API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyClHUIDx_M7Zc1QAOCb7kaAh3BWVGVRNEw',
+  API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || 'YOUR_GOOGLE_MAPS_API_KEY',
   
   // Default center (Pune, India)
   DEFAULT_CENTER: {
@@ -36,7 +36,5 @@ export const GOOGLE_MAPS_CONFIG = {
 
 // For development, you can use a test key or disable maps temporarily
 export const isGoogleMapsConfigured = () => {
-  return GOOGLE_MAPS_CONFIG.API_KEY !== 'AIzaSyClHUIDx_M7Zc1QAOCb7kaAh3BWVGVRNEw' && 
-         GOOGLE_MAPS_CONFIG.API_KEY !== undefined && 
-         GOOGLE_MAPS_CONFIG.API_KEY !== 'AIzaSyClHUIDx_M7Zc1QAOCb7kaAh3BWVGVRNEw';
+  return GOOGLE_MAPS_CONFIG.API_KEY !== 'YOUR_GOOGLE_MAPS_API_KEY';
 };
